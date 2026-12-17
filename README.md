@@ -55,7 +55,7 @@ Parce que deux OBS lancés normalement partagent le même dossier de configurati
 2. Trois cases à cocher (menu Démarrer, bureau, lancer à la fin) et un dossier d'installation modifiable.
 3. **Nouvelle instance** : un nom, une couleur, un type. « Partir de mes scènes et réglages OBS actuels » copie ta config OBS — ton OBS habituel n'est pas modifié.
 4. **Voir OBS** pour régler les scènes de l'instance, puis pilote tout depuis Multi OBS : **Rec**, **Pause**, **VCam**, et les boutons du haut pour toutes les instances liées. Avec **Tout enregistrer**, Multi OBS cale les fichiers à l'image près pendant la première seconde (une courte pause) : attends 1 à 2 secondes avant de parler.
-5. Remplis **Nom** et **Vidéo** en haut : chaque fichier s'appellera par exemple `Stund-cam-Tuto-2026-10-20_17-49-50.mp4`. Pour un enregistrement solo, décoche la case **Nom** : `cam-Tuto-2026-10-20_17-49-50.mp4`. Pour ne plus oublier de changer le nom de la vidéo : ⚙ → Enregistrements → « Demander le nom de la vidéo à chaque lancement de rec ».
+5. Remplis **Nom** et **Vidéo** en haut : chaque fichier s'appellera par exemple `Stund-cam-Tuto-2026-10-20_17-49-50.mp4`. Pour un enregistrement solo, décoche la case **Nom** : `cam-Tuto-2026-10-20_17-49-50.mp4`. À chaque lancement de rec, une petite fenêtre te propose de changer le nom de la vidéo (pour ne jamais l'oublier ; décochable dans ⚙ → Enregistrements → « Demander le nom de la vidéo à chaque lancement de rec »).
 6. Une instance ne sert pas aujourd'hui (l'OBS du live…) ? Le bouton **œil barré** de sa carte la range en bas, avec son état ; **Remettre** la ramène :
 
 <div align="center">
@@ -72,7 +72,7 @@ Si quelque chose cloche pendant un rec ou un live, Multi OBS le dit tout de suit
 
 Ce qui est surveillé : rec bloqué (le fichier ne grossit plus), rec qui ne démarre pas, arrêt qui ne se termine pas, OBS fermé ou planté pendant le rec, fenêtre d'erreur d'OBS, son qui décroche ou micro perdu, webcam ou carte d'acquisition en erreur, encodeur en panne, écriture du fichier impossible, carte graphique perdue, images perdues en rafale ou sautées à l'encodage, écran tout noir (10 s par défaut), disque presque plein, et une deuxième capture de jeu du même jeu (elle enregistrerait du noir).
 
-Tout se règle dans ⚙ → **SafeGuard** : délai avant « Pas de son » (2 min par défaut, le silence n'est compté que pendant le rec), délai avant l'alerte « Écran noir » (10 s par défaut, ou jamais), seuils des images perdues et du disque, barre des tâches et Stream Deck, priorité des OBS et bridage de Windows.
+Tout se règle dans ⚙ → **SafeGuard** : délai avant « Pas de son » (2 min par défaut, le silence n'est compté que pendant le rec), délai avant l'alerte « Écran noir » (10 s par défaut, ou jamais), seuils des images perdues et du disque, barre des tâches et Stream Deck, contour orange autour de l'OBS en pause, de Multi OBS et du chat (désactivé par défaut), priorité des OBS et bridage de Windows.
 
 <div align="center">
 <img src="screenshots/15_safeguard.png" width="560" alt="Onglet SafeGuard des paramètres : silence, écran noir, images perdues, disque, où prévenir, stabilité des OBS">

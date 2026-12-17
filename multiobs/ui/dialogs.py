@@ -420,8 +420,15 @@ class SettingsDialog(QDialog):
         self.alert_taskbar.setChecked(bool(manager.settings.get("alert_taskbar", True)))
         self.alert_streamdeck = QCheckBox("Stream Deck : cadre rouge et « ALERTE » sur les touches de l'OBS concerné")
         self.alert_streamdeck.setChecked(bool(manager.settings.get("alert_streamdeck", True)))
+        self.pause_outline = QCheckBox("Pause : contour orange autour de l'OBS en pause, de Multi OBS et du chat")
+        self.pause_outline.setChecked(bool(manager.settings.get("pause_outline", False)))
+        self.pause_outline.setToolTip("Tant qu'un rec est en pause, sa carte prend un contour orange (de la couleur "
+                                      "du bouton Pause),\net un cadre orange entoure toute la fenêtre de Multi OBS et "
+                                      "les fenêtres du chat :\nimpossible d'oublier de reprendre. Rien n'est caché "
+                                      "et rien ne bouge.")
         gl.addWidget(self.alert_taskbar)
         gl.addWidget(self.alert_streamdeck)
+        gl.addWidget(self.pause_outline)
         safe.addWidget(g)
 
         g = QGroupBox("Stabilité des OBS")
@@ -471,7 +478,7 @@ class SettingsDialog(QDialog):
         self.auto_remux.toggled.connect(self.trash_mkv.setEnabled)
         self.trash_mkv.setEnabled(self.auto_remux.isChecked())
         self.ask_video_name = QCheckBox("Demander le nom de la vidéo à chaque lancement de rec")
-        self.ask_video_name.setChecked(bool(manager.settings.get("ask_video_name", False)))
+        self.ask_video_name.setChecked(bool(manager.settings.get("ask_video_name", True)))
         self.ask_video_name.setToolTip("Au lancement d'un rec (Tout enregistrer, Rec d'une carte, Stream Deck, "
                                        "raccourci), une petite fenêtre propose le nom de la vidéo à changer.\n"
                                        "Pas redemandé pour un OBS lancé pendant qu'un autre enregistre déjà.")
@@ -965,6 +972,7 @@ class SettingsDialog(QDialog):
         s["low_disk_gb"] = self.low_disk.value()
         s["alert_taskbar"] = self.alert_taskbar.isChecked()
         s["alert_streamdeck"] = self.alert_streamdeck.isChecked()
+        s["pause_outline"] = self.pause_outline.isChecked()
         s["obs_priority"] = self.obs_priority.isChecked()
         s["obs_unthrottle"] = self.obs_unthrottle.isChecked()
         for c in self.manager.controllers.values():

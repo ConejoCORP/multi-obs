@@ -13,6 +13,7 @@ import hashlib
 import html
 import queue
 import re
+import sys
 import threading
 import time
 import urllib.request
@@ -28,8 +29,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComb
                                QMessageBox, QPushButton, QSlider, QSpinBox, QSplitter, QStyle, QStyledItemDelegate,
                                QToolButton, QToolTip, QVBoxLayout, QWidget)
 
-from .. import chatassets, livechat, paths, twitch, twitchauth
-from ..theme import YAMI, mix
+from .. import chatassets, livechat, paths, twitch, twitchauth, winapi
+from ..theme import PAUSE_OUTLINE, PAUSE_OUTLINE_W, YAMI, mix
 from .twitchmod import ICON_TIMEOUT_S, TIMEOUTS, TwitchLoginDialog, duration_fr, hub, run
 from .widgets import icon
 
@@ -625,11 +626,12 @@ class ChatWindow(QWidget):
         self._me_id = ""
         self._local = 0
         self._login_seen = 0.0               # connexion déjà annoncée dans le chat
+        self._pause_outline = False          # contour orange : un rec est en pause (option SafeGuard)
         self._flush = QTimer(self, singleShot=True, interval=80, timeout=self._flush_queue)
         self._apply_font(int(settings.get("chat_font_px", BASE_PX)))
         self._events = feed_events(settings)
 
-        lay = QVBoxLayout(self)
+        lay = self._root = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
         head = QWidget(objectName="chatHead")
@@ -794,8 +796,33 @@ class ChatWindow(QWidget):
         feed = round(total * pct / 100)
         self.split.setSizes([total - feed, feed])
 
+    def set_pause_outline(self, on: bool) -> None:
+        """Contour orange tout autour de la fenêtre (un rec est en pause) : le chat se pousse de quelques
+        pixels, rien n'est caché dessous. Sur Windows 11, le fin bord de la fenêtre passe aussi à l'orange."""
+        if on == self._pause_outline:
+            return
+        self._pause_outline = on
+        w = PAUSE_OUTLINE_W if on else 0
+        self._root.setContentsMargins(w, w, w, w)
+        self._apply_border_color()
+        self.update()
+
+    def _apply_border_color(self) -> None:
+        if sys.platform == "win32" and self.isVisible():
+            winapi.set_border_color(int(self.winId()), PAUSE_OUTLINE if self._pause_outline else None)
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        if self._pause_outline:   # seulement la bande du bord (le contenu est poussé d'autant)
+            p = QPainter(self)
+            w, h, t, col = self.width(), self.height(), PAUSE_OUTLINE_W, QColor(PAUSE_OUTLINE)
+            for rect in ((0, 0, w, t), (0, h - t, w, t), (0, 0, t, h), (w - t, 0, t, h)):
+                p.fillRect(*rect, col)
+            p.end()
+
     def showEvent(self, e):
         super().showEvent(e)
+        self._apply_border_color()   # fenêtre recréée (« toujours devant ») : le bord de Windows est à refaire
         self.images.pause(False)
         if not self._split_ready:   # tailles connues seulement une fois la fenêtre affichée
             self._split_ready = True

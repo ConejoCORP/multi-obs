@@ -75,6 +75,7 @@ class InstanceCard(QFrame):
         self._mode = ""                # "vertical" (commandes sous l'aperçu) ou "side" (à droite)
         self._layout_args = None       # dernière disposition demandée par la fenêtre : (mode, aperçu, carte)
         self._meter_rows = 2           # vumètres prévus dans la taille des cartes (le plus vu depuis l'ouverture)
+        self._pause_outline = False    # contour orange : un rec est en pause (option SafeGuard)
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -402,11 +403,14 @@ class InstanceCard(QFrame):
         inst = self.ctrl.inst
         col = theme.accent(inst.color, 2)
         bg = theme.mix(YAMI['grey6'], col, 0.07)
-        self.stripe.setStyleSheet(
-            f"background: {col}; border-top-left-radius: 6px; border-top-right-radius: 6px;")
+        self._stripe_color = col
+        self._style_stripe()
+        # Contour de pause : bordure orange plus épaisse, les marges rétrécies d'autant (rien ne bouge dedans).
         self.setStyleSheet(
             f"QFrame#instanceCard {{ background: {bg}; "
-            f"border: 1px solid {theme.mix(YAMI['grey5'], col, 0.25)}; }}")
+            f"border: {self.BORDER}px solid {theme.mix(YAMI['grey5'], col, 0.25)}; }}"
+            f'QFrame#instanceCard[pauseOutline="true"] {{ '
+            f"border: {theme.PAUSE_OUTLINE_W}px solid {theme.PAUSE_OUTLINE}; }}")
         self.preview.background = QColor(bg)
         self.preview.update()
         self.remux_bar.track = QColor(theme.mix(YAMI["grey7"], theme.accent(inst.color, 3), 0.55))
@@ -424,6 +428,28 @@ class InstanceCard(QFrame):
         self.preview.set_collapsed(inst.preview_hidden)
         if self._layout_args:
             self.apply_layout(*self._layout_args)
+
+    def _style_stripe(self) -> None:
+        radius = 6 - (theme.PAUSE_OUTLINE_W - self.BORDER if self._pause_outline else 0)   # suit le coin de la bordure
+        self.stripe.setStyleSheet(f"background: {self._stripe_color}; border-top-left-radius: {radius}px; "
+                                  f"border-top-right-radius: {radius}px;")
+
+    def set_pause_outline(self, on: bool) -> None:
+        """Contour orange autour de la carte (un rec est en pause). La bordure s'épaissit vers l'intérieur et les
+        marges rétrécissent d'autant : l'aperçu, les textes et les boutons ne bougent pas d'un pixel."""
+        if on == self._pause_outline:
+            return
+        self._pause_outline = on
+        self.setProperty("pauseOutline", on)
+        _restyle(self)
+        # Qt ne recalcule pas le retrait du contenu quand la bordure s'épaissit : la bande de couleur et le reste
+        # sont poussés à la main (marges extérieures), sinon la bande recouvrirait le haut du contour.
+        outer = max(0, theme.PAUSE_OUTLINE_W - self.contentsMargins().left()) if on else 0
+        self.layout().setContentsMargins(outer, outer, outer, outer)
+        extra = theme.PAUSE_OUTLINE_W - self.BORDER if on else 0
+        left, top, right, bottom = self.MARGINS
+        self._body.setContentsMargins(left - extra, top - extra, right - extra, bottom - extra)
+        self._style_stripe()
 
     # ------------------------------------------------------------------ #
     def _power(self) -> None:
@@ -593,7 +619,9 @@ class MiniChip(QFrame):
         self.setObjectName("miniChip")
         col = theme.accent(ctrl.inst.color, 2)
         self.setStyleSheet(f"QFrame#miniChip {{ background: {theme.mix(YAMI['grey6'], col, 0.10)}; "
-                           f"border: 1px solid {theme.mix(YAMI['grey5'], col, 0.35)}; border-radius: 6px; }}")
+                           f"border: 1px solid {theme.mix(YAMI['grey5'], col, 0.35)}; border-radius: 6px; }}"
+                           f'QFrame#miniChip[pauseOutline="true"] {{ border: 2px solid {theme.PAUSE_OUTLINE}; }}')
+        self._pause_outline = False   # contour orange : ce rec est en pause (option SafeGuard)
         self.setToolTip("Double-clic pour remettre l'instance en haut")
         lay = QHBoxLayout(self)
         lay.setContentsMargins(9, 3, 3, 3)
@@ -620,6 +648,13 @@ class MiniChip(QFrame):
 
     def mouseDoubleClickEvent(self, e) -> None:
         self.restoreRequested.emit(self.ctrl.inst.id)
+
+    def set_pause_outline(self, on: bool) -> None:
+        """Contour orange de la pastille (ce rec est en pause) : la bordure s'épaissit dans la marge, rien ne bouge."""
+        if on != self._pause_outline:
+            self._pause_outline = on
+            self.setProperty("pauseOutline", on)
+            _restyle(self)
 
     def refresh(self) -> None:
         c = self.ctrl

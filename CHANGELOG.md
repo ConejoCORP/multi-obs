@@ -3,6 +3,19 @@
 Chaque version publiée avec `python release.py X.Y.Z` reprend la section correspondante :
 c'est ce texte que Multi OBS affiche quand il propose la mise à jour.
 
+## 1.1.17
+
+- **Pause bien visible (option).** Dans ⚙ → SafeGuard → « Où prévenir », la case « Pause : contour orange autour de
+  l'OBS en pause, de Multi OBS et du chat ». Tant qu'un rec est en pause (lié ou non) :
+  - sa carte prend un épais contour orange, de la couleur du bouton Pause (ou sa pastille, si la carte est réduite) ;
+  - un cadre orange entoure toute la fenêtre de Multi OBS, et les fenêtres du chat ;
+  - sur Windows 11, le fin bord des fenêtres passe aussi à l'orange.
+  Impossible d'oublier de reprendre. Rien n'est caché et rien ne bouge : l'aperçu, les textes et les boutons restent
+  au pixel près (avec l'option, la barre du bas est juste un peu plus haute pour que le cadre ne touche pas le texte).
+  Désactivée par défaut.
+- **Le nom de la vidéo est demandé à chaque lancement de rec, par défaut** (nouvelles installations). Ça se décoche
+  dans ⚙ → Enregistrements ; ton réglage actuel est gardé.
+
 ## 1.1.16
 
 - **Les cartes s'adaptent à leur nombre et à ton écran** (1080p, 1440p, 4K). Multi OBS cherche la disposition qui

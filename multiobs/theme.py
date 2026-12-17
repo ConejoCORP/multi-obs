@@ -22,6 +22,11 @@ ACCENTS = {
 }
 ACCENT_ORDER = ["red", "teal", "green", "purple", "yellow", "pink", "blue"]
 
+# Option SafeGuard « contour de pause » : orange du contour du bouton Pause allumé, épaisseur en pixels.
+PAUSE_OUTLINE = YAMI["yellow2"]
+PAUSE_OUTLINE_W = 3
+PAUSE_FRAME_W = 4          # cadre tout autour de la fenêtre de Multi OBS
+
 
 def accent(key: str, shade: int = 2) -> str:
     return ACCENTS.get(key, ACCENTS["blue"])[1][shade]

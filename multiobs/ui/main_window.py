@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFra
                                QInputDialog, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QPushButton,
                                QScrollArea, QSizePolicy, QToolButton, QVBoxLayout, QWidget)
 
-from .. import APP_NAME, APP_VERSION, applog, livechat, obsfiles, paths, twitch, vcam, winapi
+from .. import APP_NAME, APP_VERSION, applog, livechat, obsfiles, paths, theme, twitch, vcam, winapi
 from ..controller import RESUME_GUARD_S
 from ..framesync import OP_NAMES, FrameSync
 from ..hotkeys import GlobalHotkeys
@@ -21,7 +21,7 @@ from .chatwindow import CHAT_MODES, ChatSettingsDialog, ChatWindow, LiveFinder
 from .deck_status import DeckStatus
 from .dialogs import InstanceDialog, SettingsDialog, VideoNameDialog, ask_conversions
 from .tasks import Task, run_task
-from .widgets import FlowLayout, icon, limit_name
+from .widgets import EdgeFrame, FlowLayout, icon, limit_name
 
 CARDS_MARGIN = 14   # autour des cartes
 COMPACT_BELOW = 1060
@@ -43,6 +43,7 @@ class MainWindow(QMainWindow):
         self._compact = False
         self._chat_windows: dict[str, ChatWindow] = {}   # fenêtre du chat de chaque instance du live
         self._live_finder: LiveFinder | None = None      # recherche du live YouTube en cours
+        self._paused_ids: set[str] = set()               # recs en pause, avec l'option du contour (SafeGuard)
         self.setWindowTitle(APP_NAME)
         self.resize(1320, 900)
         self.setMinimumSize(900, 520)
@@ -99,6 +100,8 @@ class MainWindow(QMainWindow):
         sb.addWidget(self.status_vcam)
         sb.addPermanentWidget(self.deck_status)
         sb.addPermanentWidget(self.status_hotkeys)
+        # Option SafeGuard : cadre orange tout autour de Multi OBS tant qu'un rec est en pause.
+        self.pause_frame = EdgeFrame(self, theme.PAUSE_OUTLINE, theme.PAUSE_FRAME_W)
 
         manager.instancesChanged.connect(self.rebuild_cards)
         self.rebuild_cards()
@@ -335,6 +338,7 @@ class MainWindow(QMainWindow):
                 card = InstanceCard(self.manager.controller(inst.id), vcam_name=names.get(inst.vcam, ""))
                 card.ctrl.actionFailed.connect(lambda m: self.statusBar().showMessage("⚠ " + m, 10000))
                 card.ctrl.alertRaised.connect(self._on_alert)
+                card.ctrl.changed.connect(self._refresh_pause_outline)   # pause : contour tout de suite
                 card.ctrl.obsReady.connect(lambda _i: self._refresh_naming_preview())   # vrai dossier d'OBS connu
                 card.layoutNeeded.connect(self._schedule_relayout)
                 card.launchRequested.connect(lambda i: self.launch([i]))
@@ -350,6 +354,7 @@ class MainWindow(QMainWindow):
                 card.before_record = self.ask_video_name_then
                 card.open_chat = self.open_live_chat
                 card.fill_chat_menu = self.fill_chat_menu
+                card.set_pause_outline(inst.id in self._paused_ids)
                 self.cards[inst.id] = card
             else:
                 self.cards[inst.id].vcam_name = names.get(inst.vcam, "")
@@ -426,6 +431,7 @@ class MainWindow(QMainWindow):
             if inst.card_minimized and inst.id in self.manager.controllers:
                 chip = MiniChip(self.manager.controller(inst.id), vcam_name=names.get(inst.vcam, ""))
                 chip.restoreRequested.connect(lambda i: self._set_card_minimized(i, False))
+                chip.set_pause_outline(inst.id in self._paused_ids)
                 self.mini_flow.addWidget(chip)
                 self.mini_chips[inst.id] = chip
         self.mini_bar.setVisible(bool(self.mini_chips))
@@ -470,6 +476,7 @@ class MainWindow(QMainWindow):
 
     def showEvent(self, e):
         super().showEvent(e)
+        self._apply_border_color()
         QTimer.singleShot(0, self._relayout)
         self._schedule_context()
 
@@ -787,6 +794,7 @@ class MainWindow(QMainWindow):
                          lambda p, i=inst.id: self.ask_chat_link(p, True, self._chat_windows.get(i)),
                          self.manager.save, inst.id, inst.name)
         self._chat_windows[inst.id] = win
+        win.set_pause_outline(bool(self._paused_ids))
         win.closed.connect(lambda w=win, i=inst.id: self._chat_window_closed(i, w))
         win.show()
 
@@ -809,7 +817,7 @@ class MainWindow(QMainWindow):
         """Option « Demander le nom de la vidéo à chaque lancement de rec » : quand rien n'enregistre encore
         (pas pour un 2e OBS lancé à côté), la fenêtre « Nom de la vidéo » s'ouvre et start() n'est appelé
         qu'une fois le nom validé. Renvoie False tant que la fenêtre attend (rec pas encore lancé)."""
-        if not self.manager.settings.get("ask_video_name", False) \
+        if not self.manager.settings.get("ask_video_name", True) \
                 or any(c.recording for c in self.manager.controllers.values()):
             start()
             return True
@@ -911,8 +919,38 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage("⚠ " + " · ".join(warnings), 15000)
             applog.log(f"Synchro {OP_NAMES.get(op, op)} : " + " · ".join(warnings))
 
+    def _refresh_pause_outline(self) -> None:
+        """Option SafeGuard, bien plus visible que la seule pastille PAUSE : la carte (ou la pastille réduite) de
+        chaque OBS en pause prend un contour orange ; et tant qu'un rec est en pause, n'importe lequel, un cadre
+        orange entoure toute la fenêtre de Multi OBS et les fenêtres du chat."""
+        enabled = bool(self.manager.settings.get("pause_outline", False))
+        paused = {i for i, c in self.manager.controllers.items() if c.recording and c.paused} if enabled else set()
+        self._paused_ids = paused
+        # Option cochée : barre d'état un peu plus haute, une fois pour toutes (pas à chaque pause), pour que le
+        # cadre ne touche jamais le bas des lettres (g, p, q, y). Le texte y est centré : 2 × l'épaisseur du cadre.
+        sb = self.statusBar()
+        want = sb.sizeHint().height() + 2 * theme.PAUSE_FRAME_W if enabled else 0
+        if sb.minimumHeight() != want:
+            sb.setMinimumHeight(want)
+        for inst_id, card in self.cards.items():
+            card.set_pause_outline(inst_id in paused)
+        for inst_id, chip in self.mini_chips.items():
+            chip.set_pause_outline(inst_id in paused)
+        on = bool(paused)
+        for win in self._chat_windows.values():
+            win.set_pause_outline(on)
+        if on != self.pause_frame.visible():
+            self.pause_frame.set_visible(on)
+            self._apply_border_color()
+
+    def _apply_border_color(self) -> None:
+        """Fin bord de la fenêtre dessiné par Windows 11 : orange avec le cadre de pause."""
+        if self.isVisible():
+            winapi.set_border_color(int(self.winId()), theme.PAUSE_OUTLINE if self.pause_frame.visible() else None)
+
     def refresh_global(self) -> None:
         self._refresh_alerts()
+        self._refresh_pause_outline()
         targets = self._targets()
         recording = any(c.recording for c in targets)
         recs = [c for c in targets if c.recording and not (c.pause_blocked and not c.paused)]
@@ -1162,6 +1200,7 @@ class MainWindow(QMainWindow):
             card.reload_types()
             card.refresh()
         self.refresh_status()
+        self._refresh_pause_outline()   # option du contour de pause peut-être changée
         for win in list(self._chat_windows.values()):   # chaîne changée : les fenêtres du chat suivent
             for platform, before, key in (("twitch", links[0], "twitch_channel"),
                                           ("youtube", links[1], "youtube_channel")):

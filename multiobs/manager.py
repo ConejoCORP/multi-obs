@@ -52,7 +52,7 @@ DEFAULT_SETTINGS = {
     "filename_template": naming.DEFAULT_TEMPLATE,
     "auto_remux": True,
     "trash_mkv_after_remux": False,
-    "ask_video_name": False,            # fenêtre « Nom de la vidéo » au lancement d'un rec
+    "ask_video_name": True,             # fenêtre « Nom de la vidéo » au lancement d'un rec
     # Synchro à l'image près de « Tout enregistrer / Tout en pause / Tout arrêter » (paramètres → Enregistrements)
     "sync_start": True,                 # départ aligné (courte pause dans la première seconde)
     "sync_stop": True,                  # tous les recs finis sur la même image
@@ -65,6 +65,7 @@ DEFAULT_SETTINGS = {
     "low_disk_gb": 10,                  # alerte « disque presque plein » sous ce nombre de Go
     "alert_taskbar": True,              # bouton de Multi OBS qui clignote dans la barre des tâches
     "alert_streamdeck": True,           # cadre rouge et « ALERTE » sur les touches du Stream Deck
+    "pause_outline": False,             # un rec en pause : contour orange autour des cartes et du chat
     "obs_priority": True,               # OBS en priorité « au-dessus de la normale » (rec d'un jeu)
     "obs_unthrottle": True,             # Windows ne bride pas les OBS réduits ou en arrière-plan
 }

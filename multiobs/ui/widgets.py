@@ -3,9 +3,9 @@ import math
 import os
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, QRect, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QIcon, QImage, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import QLayout, QLineEdit, QSizePolicy, QWidget
+from PySide6.QtWidgets import QFrame, QLayout, QLineEdit, QSizePolicy, QWidget
 
 from .. import naming, paths
 from ..theme import YAMI
@@ -436,6 +436,46 @@ class RemuxBar(QWidget):
                        p.fontMetrics().elidedText("Vers " + self.target.replace("/", "\\"),
                                                   Qt.TextElideMode.ElideMiddle, w))
         p.end()
+
+
+class EdgeFrame(QObject):
+    """Cadre de couleur posé par-dessus les bords d'une fenêtre : 4 bandes opaques que la souris traverse.
+    Rien ne bouge dessous (pas de nouvelle mise en page) ; les bords de la fenêtre ne sont que des marges."""
+
+    def __init__(self, window: QWidget, color: str, width: int):
+        super().__init__(window)
+        self.window, self.width = window, width
+        self.bars = []
+        for _ in range(4):
+            bar = QFrame(window, objectName="edgeFrame")
+            bar.setStyleSheet(f"QFrame#edgeFrame {{ background: {color}; border: none; }}")
+            bar.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            bar.hide()
+            self.bars.append(bar)
+        window.installEventFilter(self)
+
+    def set_visible(self, on: bool) -> None:
+        if on == self.visible():
+            return
+        if on:
+            self._place()
+        for bar in self.bars:
+            bar.setVisible(on)
+            if on:
+                bar.raise_()   # au-dessus de tout ce que la fenêtre contient
+
+    def visible(self) -> bool:
+        return not self.bars[0].isHidden()
+
+    def _place(self) -> None:
+        w, h, t = self.window.width(), self.window.height(), self.width
+        for bar, rect in zip(self.bars, ((0, 0, w, t), (0, h - t, w, t), (0, 0, t, h), (w - t, 0, t, h))):
+            bar.setGeometry(*rect)
+
+    def eventFilter(self, obj, e) -> bool:
+        if obj is self.window and e.type() == QEvent.Type.Resize and self.visible():
+            self._place()
+        return False
 
 
 class FlowLayout(QLayout):

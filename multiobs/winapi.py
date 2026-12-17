@@ -141,6 +141,22 @@ def stop_flash(hwnd) -> None:
     user32.FlashWindowEx(ctypes.byref(info))
 
 
+def set_border_color(hwnd, color: str | None) -> bool:
+    """Couleur du fin bord d'une fenêtre (Windows 11) : « #RRGGBB », ou None pour celle de Windows.
+    Sans effet (False) sur Windows 10."""
+    DWMWA_BORDER_COLOR, DWMWA_COLOR_DEFAULT = 34, 0xFFFFFFFF
+    value = DWMWA_COLOR_DEFAULT
+    if color:
+        r, g, b = (int(color[i:i + 2], 16) for i in (1, 3, 5))
+        value = r | (g << 8) | (b << 16)   # COLORREF : 0x00BBGGRR
+    try:
+        ref = wintypes.DWORD(value)
+        return ctypes.windll.dwmapi.DwmSetWindowAttribute(wintypes.HWND(hwnd), DWMWA_BORDER_COLOR,
+                                                          ctypes.byref(ref), ctypes.sizeof(ref)) == 0
+    except (AttributeError, OSError):
+        return False
+
+
 class _PowerThrottling(ctypes.Structure):
     _fields_ = [("Version", wintypes.ULONG), ("ControlMask", wintypes.ULONG), ("StateMask", wintypes.ULONG)]
 
