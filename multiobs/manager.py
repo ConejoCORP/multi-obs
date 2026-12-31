@@ -53,6 +53,8 @@ DEFAULT_SETTINGS = {
     "auto_remux": True,
     "trash_mkv_after_remux": False,
     "ask_video_name": True,             # fenêtre « Nom de la vidéo » au lancement d'un rec
+    "confirm_live": True,               # « Commencer le streaming » dans OBS : confirmation d'abord
+    "hide_live_button": False,          # pas de bouton de streaming dans les OBS qui ne sont pas ceux du live
     # Synchro à l'image près de « Tout enregistrer / Tout en pause / Tout arrêter » (paramètres → Enregistrements)
     "sync_start": True,                 # départ aligné (courte pause dans la première seconde)
     "sync_stop": True,                  # tous les recs finis sur la même image

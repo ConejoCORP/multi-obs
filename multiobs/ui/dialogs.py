@@ -79,6 +79,29 @@ class VideoNameDialog(QDialog):
         return self.edit.text().strip()
 
 
+class LiveDialog(QDialog):
+    """Confirmation avant un live demandé dans la fenêtre d'OBS. À part et toujours devant, comme celle du nom."""
+
+    def __init__(self, inst):
+        super().__init__(None)
+        self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
+        lay = _base_dialog(self, inst.name)   # barre de titre : quel OBS, s'il y en a plusieurs pour le live
+        question = QLabel("Lancer le live ?")
+        question.setStyleSheet("font-size: 13pt; font-weight: 600;")
+        question.setMinimumWidth(240)
+        lay.addWidget(question)
+        buttons = QDialogButtonBox()
+        go = buttons.addButton("Oui", QDialogButtonBox.ButtonRole.AcceptRole)
+        go.setProperty("role", "primary")
+        go.setAutoDefault(False)
+        no = buttons.addButton("Non", QDialogButtonBox.ButtonRole.RejectRole)
+        no.setDefault(True)   # Entrée par erreur : pas de live
+        no.setFocus()
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        lay.addWidget(buttons)
+
+
 def ask_conversions(parent, converting) -> str | None:
     """Instances qui convertissent encore leur rec en MP4 : « wait » (les éteindre à la fin de la conversion),
     « now » (tout de suite : le MP4 ne sera pas fini, le MKV reste complet) ou None (annuler)."""
@@ -431,6 +454,21 @@ class SettingsDialog(QDialog):
         gl.addWidget(self.pause_outline)
         safe.addWidget(g)
 
+        g = QGroupBox("Lancer un live depuis OBS")
+        gl = QVBoxLayout(g)
+        self.confirm_live = QCheckBox("Demander confirmation avant de commencer le streaming")
+        self.confirm_live.setChecked(bool(manager.settings.get("confirm_live", True)))
+        self.confirm_live.setToolTip("« Commencer le streaming » dans la fenêtre d'OBS, son icône près de l'horloge ou "
+                                     "son raccourci :\nune question avant de lancer le live, pour ne pas partir en "
+                                     "direct par erreur.\nLe Stream Deck lance le live sans question.")
+        self.hide_live = QCheckBox("Cacher le bouton de streaming dans les OBS qui ne servent pas au live")
+        self.hide_live.setChecked(bool(manager.settings.get("hide_live_button", False)))
+        self.hide_live.setToolTip("OBS du live : type « Live » sur sa carte, ou « live » dans son nom.\nDans les "
+                                  "autres, « Commencer le streaming » disparaît et son raccourci ne fait rien.")
+        gl.addWidget(self.confirm_live)
+        gl.addWidget(self.hide_live)
+        safe.addWidget(g)
+
         g = QGroupBox("Stabilité des OBS")
         gl = QVBoxLayout(g)
         self.obs_priority = QCheckBox("Donner la priorité aux OBS sur les jeux (conseillé)")
@@ -480,7 +518,7 @@ class SettingsDialog(QDialog):
         self.ask_video_name = QCheckBox("Demander le nom de la vidéo à chaque lancement de rec")
         self.ask_video_name.setChecked(bool(manager.settings.get("ask_video_name", True)))
         self.ask_video_name.setToolTip("Au lancement d'un rec (Tout enregistrer, Rec d'une carte, Stream Deck, "
-                                       "raccourci), une petite fenêtre propose le nom de la vidéo à changer.\n"
+                                       "raccourci,\nou bouton Rec dans la fenêtre d'OBS), une petite fenêtre propose le nom de la vidéo à changer.\n"
                                        "Pas redemandé pour un OBS lancé pendant qu'un autre enregistre déjà.")
         gl.addWidget(self.ask_video_name)
         recs.addWidget(g)
@@ -963,6 +1001,8 @@ class SettingsDialog(QDialog):
         s["twitch_channel"] = self.twitch.text().strip()
         s["youtube_channel"] = self.youtube.text().strip()
         s["ask_video_name"] = self.ask_video_name.isChecked()
+        s["confirm_live"] = self.confirm_live.isChecked()
+        s["hide_live_button"] = self.hide_live.isChecked()
         s["sync_start"] = self.sync_start.isChecked()
         s["sync_stop"] = self.sync_stop.isChecked()
         s["sync_resume"] = self.sync_resume.isChecked()

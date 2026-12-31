@@ -7,8 +7,11 @@
  * Deux fichiers dont les origines sont égales se superposent image pour image au montage ; une
  * pause enlève du temps et repousse l'origine d'autant.
  *
- * Le module ne fait que lire : Multi OBS demande l'état par obs-websocket (requête « status » du
- * vendeur « multiobs-sync ») et corrige lui-même avec des pauses de quelques images.
+ * De ce côté, le module ne fait que lire : Multi OBS demande l'état par obs-websocket (requête « status »
+ * du vendeur « multiobs-sync ») et corrige lui-même avec des pauses de quelques images.
+ *
+ * Il confie aussi à Multi OBS les recs lancés depuis la fenêtre d'OBS, pour demander le nom de la vidéo
+ * (requête « guard », événement « record_request »), et y confirme ou cache le live ; voir rec-guard.cpp.
  *
  * Licence : GPL-2.0-or-later, comme Multi OBS et OBS.
  */
@@ -18,8 +21,9 @@
 #include <windows.h>
 
 #include "obs-websocket-api.h"
+#include "rec-guard.h"
 
-#define PLUGIN_VERSION "1.0.0"
+#define PLUGIN_VERSION "1.1.0"
 
 typedef void (*packet_cb_t)(obs_output_t *output, struct encoder_packet *pkt, struct encoder_packet_time *t,
 			    void *param);
@@ -84,6 +88,25 @@ static void unwatch(void)
 	watched = NULL;
 }
 
+static void ask_multiobs(const char *event)
+{
+	obs_data_t *data = obs_data_create();
+	obs_websocket_vendor_emit_event(vendor, event, data);
+	obs_data_release(data);
+}
+
+/* Rec demandé dans la fenêtre d'OBS : Multi OBS le lancera (requête StartRecord) après avoir demandé le nom. */
+static void ask_record(void)
+{
+	ask_multiobs("record_request");
+}
+
+/* Live demandé dans la fenêtre d'OBS : Multi OBS demande confirmation, puis envoie la requête « start_live ». */
+static void ask_live(void)
+{
+	ask_multiobs("live_request");
+}
+
 /* ------------------------------------------------------------------------- */
 /* Événements de l'interface d'OBS (thread de l'interface)                    */
 
@@ -120,7 +143,17 @@ static void on_frontend_event(enum obs_frontend_event event, void *param)
 		ReleaseSRWLockExclusive(&lock);
 		unwatch();
 		break;
+	case OBS_FRONTEND_EVENT_FINISHED_LOADING:
+		if (vendor)
+			rec_guard_install(ask_record, ask_live);
+		break;
+	case OBS_FRONTEND_EVENT_STREAMING_STARTING:
+	case OBS_FRONTEND_EVENT_STREAMING_STARTED:
+	case OBS_FRONTEND_EVENT_STREAMING_STOPPED:
+		live_guard_refresh();
+		break;
 	case OBS_FRONTEND_EVENT_EXIT:
+		rec_guard_remove();
 		unwatch();
 		break;
 	default:
@@ -149,6 +182,26 @@ static void status_request(obs_data_t *request, obs_data_t *response, void *para
 	obs_data_set_string(response, "obs", obs_get_version_string());
 	obs_data_set_bool(response, "supported", add_packet_cb != NULL);
 	obs_data_set_int(response, "now", (long long)os_gettime_ns());
+}
+
+/* Requête « guard » : {"on": true} tant que Multi OBS veut lancer lui-même les recs demandés dans OBS ;
+ * "confirm_live" et "hide_live" : voir live_guard_set. */
+static void guard_request(obs_data_t *request, obs_data_t *response, void *param)
+{
+	UNUSED_PARAMETER(param);
+	rec_guard_set(obs_data_get_bool(request, "on"));
+	live_guard_set(obs_data_get_bool(request, "confirm_live"), obs_data_get_bool(request, "hide_live"));
+	obs_data_set_bool(response, "installed", rec_guard_installed());
+}
+
+/* Requête « start_live » : live confirmé dans Multi OBS. Comme le bouton d'OBS, sans nouvelle question
+ * (la requête StartStream d'obs-websocket sauterait ses vérifications : clé, diffusion YouTube…). */
+static void start_live_request(obs_data_t *request, obs_data_t *response, void *param)
+{
+	UNUSED_PARAMETER(request);
+	UNUSED_PARAMETER(response);
+	UNUSED_PARAMETER(param);
+	live_guard_confirmed();
 }
 
 /* ------------------------------------------------------------------------- */
@@ -198,7 +251,9 @@ MODULE_EXPORT bool obs_module_load(void)
 MODULE_EXPORT void obs_module_post_load(void)
 {
 	vendor = obs_websocket_register_vendor("multiobs-sync");
-	if (!vendor || !obs_websocket_vendor_register_request(vendor, "status", status_request, NULL))
+	if (!vendor || !obs_websocket_vendor_register_request(vendor, "status", status_request, NULL) ||
+	    !obs_websocket_vendor_register_request(vendor, "guard", guard_request, NULL) ||
+	    !obs_websocket_vendor_register_request(vendor, "start_live", start_live_request, NULL))
 		blog(LOG_WARNING, "[multiobs-sync] obs-websocket absent : Multi OBS ne pourra pas lire l'alignement");
 }
 

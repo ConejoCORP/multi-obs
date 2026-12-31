@@ -12,7 +12,7 @@ import psutil
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QImage
 
-from . import applog, health, obsfiles, taskbar, winapi
+from . import applog, health, obsfiles, taskbar, twitch, winapi
 from .framesync import sync_usable
 from .instance_config import InstanceDef, record_directory
 from .obsws import ObsWs
@@ -35,7 +35,8 @@ BLACK_CHECK_TICKS = 2   # écran noir : une capture de la scène toutes les 2 s 
 STOP_SETTLE_S = 4
 # Images manquantes : verdict seulement sur des images rendues au moins 1 s après le départ / la reprise.
 SKIP_SETTLE_NS = 1_000_000_000
-SYNC_STATUS = {"vendorName": "multiobs-sync", "requestType": "status"}
+SYNC_VENDOR = "multiobs-sync"   # module OBS de Multi OBS (obsplugin/)
+SYNC_STATUS = {"vendorName": SYNC_VENDOR, "requestType": "status"}
 # Titre et icône des fenêtres d'OBS : posés dans un fil à part, un à la fois pour toutes les instances (l'icône
 # d'une couleur est créée une seule fois) ; la fermeture de Multi OBS attend la décoration en cours.
 _DECOR_LOCK = threading.Lock()
@@ -65,6 +66,8 @@ class InstanceController(QObject):
     actionFailed = Signal(str)
     alertRaised = Signal(str)     # nouveau problème grave (rec bloqué, OBS fermé, son en panne…)
     obsReady = Signal(str)
+    liveRequested = Signal()      # live demandé dans la fenêtre d'OBS : à confirmer d'ici, puis start_live()
+    recordRequested = Signal()    # rec demandé dans la fenêtre d'OBS : à lancer d'ici (nom de la vidéo d'abord)
     previewFps = Signal(float)
     _diskDone = Signal(object, object)   # (suite, résultat) d'un appel disque fait hors de l'interface
 
@@ -705,6 +708,7 @@ class InstanceController(QObject):
             self.ws.call("GetStats", cb=self._on_stats)
             self._poll_record_status()
             self.ws.call("GetStreamStatus", cb=self._on_stream_status)
+            self._send_guard()
             self._decorate_window()
         if self.proc and self._disk_tick % 2 == 0:
             self._check_dialogs()
@@ -725,6 +729,16 @@ class InstanceController(QObject):
             self.scene = d.get("sceneName") or d.get("currentProgramSceneName", "")
             self._on_obs_ready()
         self.ws.call("GetCurrentProgramScene", cb=cb)
+
+    def _send_guard(self) -> None:
+        """Option « Demander le nom de la vidéo » : le module OBS confie à Multi OBS les recs lancés dans la
+        fenêtre d'OBS (événement record_request). Redit chaque seconde : sans nouvelles depuis 5 s (Multi OBS
+        fermé), OBS relance ses recs lui-même. Sans effet avec un module d'avant la 1.1.18 (OBS resté ouvert).
+        Live : confirmation avant de le lancer, et bouton de streaming caché si l'OBS n'est pas celui du live."""
+        self.ws.call("CallVendorRequest", {"vendorName": SYNC_VENDOR, "requestType": "guard", "requestData": {
+            "on": bool(self.settings.get("ask_video_name", True)),
+            "confirm_live": bool(self.settings.get("confirm_live", True)),
+            "hide_live": bool(self.settings.get("hide_live_button", False)) and not twitch.is_live_instance(self.inst)}})
 
     def apply_priority(self) -> None:
         """Rec d'un jeu : OBS passe devant le jeu quand le processeur sature (sinon son encodeur décroche
@@ -752,6 +766,7 @@ class InstanceController(QObject):
 
     def _on_obs_ready(self) -> None:
         self.apply_priority()   # OBS a déjà appliqué sa propre priorité à ce stade
+        self._send_guard()
         self._refresh_record_dir()
         self._check_pause_support()
         self.obsReady.emit(self.inst.id)
@@ -906,6 +921,13 @@ class InstanceController(QObject):
             return
         if etype == "InputVolumeMeters":
             self._on_meters(d.get("inputs") or [])
+            return
+        if etype == "VendorEvent":
+            if d.get("vendorName") == SYNC_VENDOR:
+                if d.get("eventType") == "record_request":
+                    self.recordRequested.emit()
+                elif d.get("eventType") == "live_request":
+                    self.liveRequested.emit()
             return
         if etype == "RecordStateChanged":
             state = d.get("outputState", "")
@@ -1295,6 +1317,12 @@ class InstanceController(QObject):
 
     def toggle_pause(self):
         self.resume_record() if self.paused else self.pause_record()
+
+    def start_live(self):
+        """Live demandé dans OBS et confirmé ici : OBS le lance comme avec son bouton."""
+        if self.connected and not self.streaming:
+            self.ws.call("CallVendorRequest", {"vendorName": SYNC_VENDOR, "requestType": "start_live"},
+                         self._report("lancer le live"))
 
     def toggle_stream(self):
         if self.connected:

@@ -19,7 +19,7 @@ from . import cardlayout
 from .card import InstanceCard, MiniChip
 from .chatwindow import CHAT_MODES, ChatSettingsDialog, ChatWindow, LiveFinder
 from .deck_status import DeckStatus
-from .dialogs import InstanceDialog, SettingsDialog, VideoNameDialog, ask_conversions
+from .dialogs import InstanceDialog, LiveDialog, SettingsDialog, VideoNameDialog, ask_conversions
 from .tasks import Task, run_task
 from .widgets import EdgeFrame, FlowLayout, icon, limit_name
 
@@ -88,6 +88,7 @@ class MainWindow(QMainWindow):
         self.remote = None   # pilotage par le Stream Deck : lancé par apply_remote()
         self._close_choice = ""   # « stop » : fermeture en attente de la fin des conversions MP4
         self._name_dialog = None  # fenêtre « Nom de la vidéo » ouverte (option du lancement de rec)
+        self._live_dialogs: dict = {}   # confirmation « Lancer le live ? » ouverte pour une instance
         self._quit_timer: QTimer | None = None
         self.status_obs = QLabel()
         self.status_vcam = QLabel()
@@ -352,6 +353,9 @@ class MainWindow(QMainWindow):
                 card.filename_preview = (lambda i=inst.id: self.manager.filename_preview(self._inst(i))
                                          if self._inst(i) else "")   # instance supprimée : rien
                 card.before_record = self.ask_video_name_then
+                card.ctrl.recordRequested.connect(   # Rec cliqué dans la fenêtre d'OBS
+                    lambda c=card.ctrl: self.ask_video_name_then(c.start_record))
+                card.ctrl.liveRequested.connect(lambda c=card.ctrl: self.confirm_live(c))
                 card.open_chat = self.open_live_chat
                 card.fill_chat_menu = self.fill_chat_menu
                 card.set_pause_outline(inst.id in self._paused_ids)
@@ -842,6 +846,25 @@ class MainWindow(QMainWindow):
         # Rec lancé du Stream Deck ou d'un raccourci pendant un jeu : la fenêtre passe devant.
         QTimer.singleShot(0, lambda: dlg.isVisible() and winapi.bring_to_front(int(dlg.winId())))
         return False
+
+    def confirm_live(self, ctrl) -> None:
+        """« Commencer le streaming » cliqué dans OBS : le live ne part qu'une fois confirmé ici."""
+        dlg = self._live_dialogs.get(ctrl.inst.id)
+        if dlg is not None:   # deuxième clic : la question est remise devant
+            winapi.bring_to_front(int(dlg.winId()))
+            return
+        dlg = self._live_dialogs[ctrl.inst.id] = LiveDialog(ctrl.inst)
+
+        def done(result):
+            self._live_dialogs.pop(ctrl.inst.id, None)
+            dlg.deleteLater()
+            if result == QDialog.DialogCode.Accepted:
+                ctrl.start_live()
+            else:
+                self.statusBar().showMessage("Live annulé", 4000)
+        dlg.finished.connect(done)
+        dlg.show()
+        QTimer.singleShot(0, lambda: dlg.isVisible() and winapi.bring_to_front(int(dlg.winId())))
 
     def pause_all(self, mode: str = "toggle") -> str:
         """Pause / reprise des instances liées, à l'image près ; mode toggle / on (pause) / off (reprise)."""

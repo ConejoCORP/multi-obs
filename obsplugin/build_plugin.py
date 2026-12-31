@@ -1,7 +1,8 @@
-"""Compile le module OBS multiobs-sync.dll (alignement des enregistrements à l'image près).
+"""Compile le module OBS multiobs-sync.dll (alignement des enregistrements à l'image près, recs
+lancés dans OBS confiés à Multi OBS).
 
 La DLL compilée est rangée dans obsplugin/bin/ et livrée telle quelle avec Multi OBS : il ne faut
-la recompiler que si multiobs-sync.c change. Il faut Visual Studio (outils C++ « MSVC ») et git.
+la recompiler que si multiobs-sync.c ou rec-guard.cpp change. Il faut Visual Studio (outils C++ « MSVC ») et git.
 
     python obsplugin/build_plugin.py [dossier bin/64bit d'OBS]
 
@@ -80,12 +81,15 @@ def main() -> None:
     bat = vcvars()
     headers()
     (DEPS / "obsconfig.h").write_text(OBSCONFIG, "ascii")
-    libs = [import_lib(bat, obs_bin / "obs.dll"), import_lib(bat, obs_bin / "obs-frontend-api.dll")]
+    libs = [import_lib(bat, obs_bin / f"{name}.dll") for name in ("obs", "obs-frontend-api", "Qt6Core", "Qt6Gui")]
+    sources = " ".join(f'"{HERE / name}"' for name in ("multiobs-sync.c", "rec-guard.cpp"))
     OUT.parent.mkdir(parents=True, exist_ok=True)
     includes = " ".join(f'/I"{p}"' for p in (DEPS, OBS_SRC / "libobs", OBS_SRC / "frontend" / "api", HERE))
-    msvc(bat, f'cl /nologo /O2 /LD /MD /W3 /utf-8 /DUNICODE /D_UNICODE {includes} "{HERE / "multiobs-sync.c"}" '
+    msvc(bat, f'cl /nologo /O2 /LD /MD /W3 /utf-8 /DUNICODE /D_UNICODE {includes} {sources} '
               + " ".join(f'"{lib}"' for lib in libs)
-              + f' /Fo"{DEPS}\\\\" /Fe"{OUT}" /link /NOLOGO', DEPS)
+              + f' /Fo"{DEPS}\\\\" /Fe"{OUT}" /link /NOLOGO '
+              # Qt chargé à la demande : sans lui (autre version), l'alignement des recs marche quand même.
+              '/DELAYLOAD:Qt6Core.dll /DELAYLOAD:Qt6Gui.dll delayimp.lib user32.lib', DEPS)
     for leftover in (OUT.with_suffix(".lib"), OUT.with_suffix(".exp")):
         leftover.unlink(missing_ok=True)
     print("OK :", OUT, OUT.stat().st_size, "octets")

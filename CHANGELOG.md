@@ -3,6 +3,20 @@
 Chaque version publiée avec `python release.py X.Y.Z` reprend la section correspondante :
 c'est ce texte que Multi OBS affiche quand il propose la mise à jour.
 
+## 1.1.18
+
+- **Le nom de la vidéo est aussi demandé quand tu lances le rec dans OBS.** Avec « Demander le nom de la vidéo à
+  chaque lancement de rec » (⚙ → Enregistrements), le bouton « Démarrer l'enregistrement » de la fenêtre d'OBS, celui
+  de son icône près de l'horloge et son raccourci clavier ouvrent la fenêtre « Nom de la vidéo » de Multi OBS : le rec
+  part une fois le nom validé, et « Annuler » ne lance rien. Avant, OBS partait avec l'ancien nom.
+  - Arrêter le rec dans OBS ne change pas. Option décochée ou Multi OBS fermé : OBS lance ses recs comme d'habitude.
+- **Confirmation avant de lancer un live depuis OBS.** « Commencer le streaming » (bouton, icône près de l'horloge ou
+  raccourci d'OBS) demande d'abord « Lancer le live ? », pour ne pas partir en direct par erreur.
+  Multi OBS fermé, c'est la confirmation d'OBS qui s'affiche. Activée par défaut, se décoche dans ⚙ → SafeGuard.
+- **Bouton de streaming caché dans les OBS qui ne servent pas au live (option).** ⚙ → SafeGuard : seuls les OBS de type
+  « Live », ou avec « live » dans leur nom, gardent « Commencer le streaming ». Désactivée par défaut.
+- Un OBS déjà ouvert pendant la mise à jour doit être éteint puis rallumé pour profiter de ces nouveautés.
+
 ## 1.1.17
 
 - **Pause bien visible (option).** Dans ⚙ → SafeGuard → « Où prévenir », la case « Pause : contour orange autour de
